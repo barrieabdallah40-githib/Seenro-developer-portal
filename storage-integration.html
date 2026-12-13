@@ -22,9 +22,9 @@
   <section class="docs-hero">
     <p class="eyebrow">SEENRO CORE · STORAGE AND CUSTOMER MEDIA</p>
     <h1>Store and serve <span>customer media.</span></h1>
-    <p class="intro">A complete integration path for linking your application customers to Storage, issuing secure upload authorizations, uploading files, and serving private media.</p>
+    <p class="intro">Integrate SEENRO Storage into your application: manage project objects, link customer identities, issue upload authorizations, serve private customer media, and optionally enable project-wide media retrieval through a separate server-side credential.</p>
     <p class="docs-meta">API base URL <code>https://api.seenrotech.com/api/v1</code></p>
-    <p class="docs-caution">Your trusted backend holds the Storage API key. Your customer-facing application receives only a short-lived, single-use upload token when it needs to upload a file.</p>
+    <p class="docs-caution">Your trusted backend holds Storage API keys and any project-wide media retrieval token. A customer-facing application receives only the customer session or short-lived, single-use upload authorization it needs. Do not expose project-wide credentials to customers.</p>
   </section>
 
   <nav class="docs-toc">
@@ -33,6 +33,7 @@
     <a href="#identity">Customer identity</a>
     <a href="#upload">Upload flow</a>
     <a href="#view">Private media</a>
+    <a href="#media-access">Project-wide media</a>
     <a href="#sharing">Sharing</a>
     <a href="#security">Security</a>
     <a href="#errors">Errors</a>
@@ -50,6 +51,7 @@
         <tr><td>Customer public project ID</td><td>Identifies the project for public customer-auth routes.</td><td>May be public.</td></tr>
         <tr><td>Customer access token</td><td>Authenticates the customer for private media viewing.</td><td>Customer session credential; protect it.</td></tr>
         <tr><td>Upload authorization token</td><td>Authorizes one upload.</td><td>Temporary client-side use; never treat as a reusable key.</td></tr>
+        <tr><td>Project media token</td><td>Retrieves media across one project.</td><td>Trusted backend only; broad read capability.</td></tr>
       </tbody>
     </table>
     <p><strong>There are two project identifiers.</strong> Public customer authentication uses the public identifier beginning <code>proj_pub_</code>. Trusted Storage routes use the numerical project ID. Do not put the public identifier into a route that expects the numerical ID.</p>
@@ -156,8 +158,32 @@ Authorization: Bearer CUSTOMER_ACCESS_TOKEN</code></pre>
     <p class="docs-note">The customer must be linked to the Storage identity before relying on private owner access. The link, upload authorization, and private media request must all refer to the same project and intended customer identity.</p>
   </section>
 
+  <section class="docs-section" id="media-access">
+    <p class="eyebrow">06 · PROJECT-WIDE MEDIA RETRIEVAL</p>
+    <h2>Retrieve media with a project token</h2>
+    <p>Use this option only when a trusted server needs to retrieve media across the project without acting as an individual customer. It is distinct from private customer viewing: this token does not represent a customer and does not apply the private route's customer ownership check.</p>
+    <p>Token management requires a Storage API key with <code>can_read</code>. Keep that Storage key on your trusted backend.</p>
+
+    <h3>Create or rotate the project media token</h3>
+    <pre><code>POST https://api.seenrotech.com/api/v1/projects/NUMERICAL_PROJECT_ID/storage/media-access
+Authorization: Bearer YOUR_READ_ENABLED_STORAGE_KEY</code></pre>
+    <p>The response includes a one-time <code>sma_</code> token. Store it securely as soon as it is returned. The token is not available through a list or recovery endpoint. Creating a replacement revokes the previous active project token. The current response reports <code>expires_at: null</code>; do not rely on automatic expiry.</p>
+
+    <h3>Retrieve a project object</h3>
+    <pre><code>GET https://api.seenrotech.com/api/v1/storage/media/NUMERICAL_PROJECT_ID/OBJECT_ID
+Authorization: Bearer YOUR_PROJECT_MEDIA_TOKEN</code></pre>
+    <p>This route accepts the project-wide <code>sma_</code> Bearer token and does not require a developer session. The credential can retrieve media across its project, so protect it accordingly.</p>
+
+    <h3>Revoke the project media token</h3>
+    <pre><code>DELETE https://api.seenrotech.com/api/v1/projects/NUMERICAL_PROJECT_ID/storage/media-access
+Authorization: Bearer YOUR_READ_ENABLED_STORAGE_KEY</code></pre>
+    <p>Revocation invalidates the active project media token. Rotation also invalidates the previous token. Update dependent trusted services when rotating credentials.</p>
+
+    <p class="docs-warning">Never place an <code>sma_</code> token in browser JavaScript, a mobile application bundle, an image URL, a query parameter, or a public repository. Browser image elements cannot attach a custom Bearer header. If a browser needs to display protected media, use a trusted backend proxy that enforces your application's own customer authorization before streaming the file. Do not expose the project-wide token to solve a browser display problem.</p>
+  </section>
+
   <section class="docs-section" id="sharing">
-    <p class="eyebrow">06 · SHARING AND ACCESS</p>
+    <p class="eyebrow">07 · SHARING AND ACCESS</p>
     <h2>Extend access without making everything public</h2>
     <p>SEENRO Storage supports additional sharing mechanisms. These have different authorization rules and should not be treated as interchangeable.</p>
     <div class="endpoint-list">
@@ -168,6 +194,9 @@ Authorization: Bearer CUSTOMER_ACCESS_TOKEN</code></pre>
       <div><code>POST /projects/{project_id}/storage/shares/revoke</code><span>Revoke a customer-owned share using an authenticated application-user session.</span></div>
       <div><code>GET /storage/shared/{token}</code><span>View an active unlisted share using its share token.</span></div>
       <div><code>GET /storage/public/{project_id}/{page_key}/{object_id}</code><span>View media made available through an enabled public page and valid public-page share.</span></div>
+      <div><code>POST /projects/{project_id}/storage/media-access</code><span>Create or rotate the project-wide media retrieval token; requires <code>can_read</code>.</span></div>
+      <div><code>DELETE /projects/{project_id}/storage/media-access</code><span>Revoke the active project-wide media retrieval token; requires <code>can_read</code>.</span></div>
+      <div><code>GET /storage/media/{project_id}/{object_id}</code><span>Retrieve project media using the <code>sma_</code> Bearer token; no developer session required.</span></div>
     </div>
     <ul>
       <li>Private media is private by default.</li>
@@ -189,6 +218,8 @@ Authorization: Bearer CUSTOMER_ACCESS_TOKEN</code></pre>
       <li>Use HTTPS, validate customer permissions in your own application, and avoid logging secrets or session tokens.</li>
       <li>Handle expiry, interrupted uploads, file validation failures, and capacity exhaustion explicitly.</li>
       <li>Use the least-privilege Storage key permissions your integration needs.</li>
+      <li>Keep project-wide <code>sma_</code> tokens server-side; they grant broad retrieval access across the project.</li>
+      <li>Keep project-wide media retrieval separate from customer-private media authorization and ownership checks.</li>
     </ul>
     <h3>Current file limits</h3>
     <p>For customer-media uploads, supported images are limited to 25 MiB, PDFs to 50 MiB, and MP4, MOV, and WebM videos to 250 MiB and five minutes. The separate developer Storage object-upload API has a 100 MiB request limit. Limits depend on the upload route and media type. Video size and duration limits are independent. Core validates uploaded content; do not rely only on the filename or client-supplied content type.</p>
@@ -211,7 +242,7 @@ Authorization: Bearer CUSTOMER_ACCESS_TOKEN</code></pre>
         <tr><td><code>507</code></td><td>Insufficient Storage capacity.</td><td>Review project Storage usage and available capacity.</td></tr>
       </tbody>
     </table>
-    <p class="docs-warning">SEENRO Core is in early access. Test the complete integration—including customer linking, successful and failed uploads, private viewing, sharing, expiry, revocation, and capacity limits—in your own project before production use.</p>
+    <p class="docs-warning">The deployed Core service and binary have been verified, but that is not a substitute for end-to-end testing. Test your complete integration—including customer linking, successful and failed uploads, private viewing, project-wide media retrieval, sharing, expiry, revocation, and capacity limits—in your own project before production use.</p>
   </section>
 
   <section class="docs-section docs-help">

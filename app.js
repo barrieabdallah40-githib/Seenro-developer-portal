@@ -1516,7 +1516,7 @@
       mediaAccessForm.addEventListener("submit", async (event) => {
         event.preventDefault();
 
-        const projectId = storageProjectSelect.value;
+        const projectId = page === "storage" ? usageProjectSelect.value : storageProjectSelect.value;
         if (!projectId) {
           showMessage("Select a project first.", true);
           return;
@@ -1537,7 +1537,9 @@
           return;
         }
 
+        usageProjectSelect.disabled = true;
         mediaAccessCreateButton.disabled = true;
+        mediaAccessRevokeButton.disabled = true;
         mediaAccessPanel.replaceChildren();
         mediaAccessStatus.textContent = "Generating project media token…";
 
@@ -1620,12 +1622,14 @@
           handleWorkspaceError(error);
         } finally {
           clearMediaAccessCredential();
+          usageProjectSelect.disabled = false;
           mediaAccessCreateButton.disabled = false;
+          mediaAccessRevokeButton.disabled = false;
         }
       });
 
       mediaAccessRevokeButton.addEventListener("click", async () => {
-        const projectId = storageProjectSelect.value;
+        const projectId = page === "storage" ? usageProjectSelect.value : storageProjectSelect.value;
         if (!projectId) {
           showMessage("Select a project first.", true);
           return;
@@ -1646,6 +1650,8 @@
           return;
         }
 
+        usageProjectSelect.disabled = true;
+        mediaAccessCreateButton.disabled = true;
         mediaAccessRevokeButton.disabled = true;
         mediaAccessStatus.textContent = "Revoking project media token…";
 
@@ -1669,6 +1675,8 @@
           handleWorkspaceError(error);
         } finally {
           clearMediaAccessCredential();
+          usageProjectSelect.disabled = false;
+          mediaAccessCreateButton.disabled = false;
           mediaAccessRevokeButton.disabled = false;
         }
       });
@@ -2005,6 +2013,13 @@
       }
 
       usageProjectSelect.addEventListener("change", loadStorageUsage);
+
+      usageProjectSelect.addEventListener("change", () => {
+        mediaAccessPanel.replaceChildren();
+        clearMediaAccessCredential();
+        mediaAccessStatus.textContent =
+          "A Storage credential with read permission is required.";
+      });
 
       async function startStorageCheckout() {
         const projectId = usageProjectSelect.value;
@@ -2543,14 +2558,7 @@
           storageForm,
           storageCreatedPanel,
           refreshStorageKeys,
-          storageKeyList,
-          mediaAccessHeading,
-          mediaAccessDescription,
-          mediaAccessCredentialField,
-          mediaAccessForm,
-          mediaAccessRevokeButton,
-          mediaAccessStatus,
-          mediaAccessPanel
+          storageKeyList
         );
       } else if (page === "storage") {
         panel.append(
@@ -2558,6 +2566,13 @@
           storageDescription,
           usageProjectField,
           usagePanel,
+          mediaAccessHeading,
+          mediaAccessDescription,
+          mediaAccessCredentialField,
+          mediaAccessForm,
+          mediaAccessRevokeButton,
+          mediaAccessStatus,
+          mediaAccessPanel,
           storagePlanField,
           storageCheckoutButton,
           storageCheckoutStatus

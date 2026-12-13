@@ -11,12 +11,11 @@ Version: 0.1.0
 
 ## Installation
 
-When published:
-
-    npm install @seenro/core
+The package is not yet published to npm.
 
 For local development:
 
+    cd sdks/typescript
     npm install
     npm run build
     npm test
@@ -31,6 +30,8 @@ For local development:
 
     const projects = await seenro.listProjects();
 
+Keep developer credentials on trusted server-side code.
+
 ## Browser
 
     import { SeenroBrowserClient } from "@seenro/core/browser";
@@ -43,7 +44,9 @@ For local development:
     });
 
 The browser entry point supports public customer authentication only.
-Never expose developer tokens, storage keys, upload tokens, or media credentials in browser code.
+
+Never expose developer tokens, Storage API keys, upload tokens, or media
+credentials in browser code.
 
 ## Developer authentication
 
@@ -85,14 +88,81 @@ Protected authentication:
       password: "your-password"
     });
 
-Public customer authentication uses a separate HTTP client and does not inherit the developer token.
+Public customer authentication uses a separate HTTP client and does not
+inherit the developer token.
 
 ## Storage
 
     const keys = await authenticated.listStorageKeys(projectId);
     const usage = await authenticated.getStorageUsage(projectId);
 
-Storage, upload, media retrieval, and sharing helpers are also available.
+The SDK also provides storage upload, sharing, and media retrieval helpers.
+
+### Project-wide media retrieval credentials
+
+A project-wide media credential allows an application to retrieve media
+objects using an `sma_` token.
+
+Create and revoke these credentials only from trusted server-side code.
+The developer credential supplied to `SeenroClient` must have the required
+Storage permissions.
+
+Create a project media credential:
+
+    const mediaCredential =
+      await authenticated.createProjectMediaCredential(projectId);
+
+    console.log(mediaCredential.token);
+
+The returned token is a secret. Store it securely. Display or deliver it
+only through a secure, intentional workflow. Do not log it or expose it
+in browser JavaScript.
+
+Retrieve a media object:
+
+    const response = await authenticated.getProjectMedia(
+      projectId,
+      objectId,
+      mediaCredential.token
+    );
+
+    if (!response.ok) {
+      throw new Error(`Media retrieval failed: ${response.status}`);
+    }
+
+    const media = await response.blob();
+
+Optional byte-range retrieval:
+
+    const response = await authenticated.getProjectMedia(
+      projectId,
+      objectId,
+      mediaCredential.token,
+      { range: "bytes=0-999" }
+    );
+
+Revoke the project media credential:
+
+    await authenticated.revokeProjectMediaCredential(projectId, {});
+
+Revocation prevents subsequent retrieval requests using that credential.
+
+The media retrieval token is separate from the developer Storage API
+credential. Media retrieval uses the `sma_` token as its Bearer credential;
+it does not require a developer session.
+
+### Private customer media
+
+For private media protected by a customer application session:
+
+    const response = await authenticated.getPrivateCustomerMedia(
+      projectId,
+      objectId,
+      customerSessionToken
+    );
+
+Do not confuse customer-session media access with project-wide `sma_`
+media credentials.
 
 ## Errors
 
@@ -123,9 +193,12 @@ Override with the `baseUrl` client option.
 
 ## Current scope
 
-Version 0.1.0 includes initial helpers for developer authentication, projects, records, customer authentication, storage, media retrieval, and sharing.
+Version 0.1.0 includes initial helpers for developer authentication,
+projects, records, customer authentication, storage, media retrieval,
+and sharing.
 
-Not every Core API feature has a dedicated SDK helper yet. Verify API request contracts before production use.
+Not every Core API feature has a dedicated SDK helper yet. Verify API
+request contracts and permissions before production use.
 
 ## License
 

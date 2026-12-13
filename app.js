@@ -1328,6 +1328,229 @@
         "portal-secondary-button"
       );
 
+      // Project-wide media access is a separate, broad retrieval credential.
+      const mediaAccessHeading = element("h3", {}, "Project-wide media access");
+      const mediaAccessDescription = element(
+        "p",
+        {},
+        "Generate or revoke the project's media retrieval token. This token can retrieve media across the selected project, so keep it on trusted servers."
+      );
+
+      const mediaAccessCredential = element("input", {
+        type: "password",
+        name: "media_access_storage_key",
+        autocomplete: "off",
+        spellcheck: "false",
+        placeholder: "Enter a read-enabled st_live_ credential",
+        required: "required",
+        "aria-label": "Storage API credential for media access management"
+      });
+
+      const mediaAccessCredentialField = element("label", {
+        className: "portal-field"
+      });
+      mediaAccessCredentialField.append(
+        element("span", {}, "Read-enabled Storage API credential"),
+        mediaAccessCredential
+      );
+
+      const mediaAccessForm = element("form", {
+        className: "portal-form"
+      });
+      const mediaAccessCreateButton = element("button", {
+        type: "submit",
+        className: "primary-button"
+      }, "Generate / rotate media token");
+      mediaAccessForm.append(mediaAccessCreateButton);
+
+      const mediaAccessRevokeButton = element("button", {
+        type: "button",
+        className: "portal-danger"
+      }, "Revoke project media token");
+
+      const mediaAccessStatus = element("p", {
+        role: "status",
+        "aria-live": "polite"
+      }, "A Storage credential with read permission is required.");
+
+      const mediaAccessPanel = element("div", {
+        className: "portal-project-list"
+      });
+
+      function clearMediaAccessCredential() {
+        mediaAccessCredential.value = "";
+      }
+
+      function getMediaAccessCredential() {
+        const credential = mediaAccessCredential.value.trim();
+        if (!credential.startsWith("st_live_")) {
+          throw new Error("Enter a valid st_live_ Storage API credential.");
+        }
+        return credential;
+      }
+
+      mediaAccessForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+
+        const projectId = storageProjectSelect.value;
+        if (!projectId) {
+          showMessage("Select a project first.", true);
+          return;
+        }
+
+        let credential;
+        try {
+          credential = getMediaAccessCredential();
+        } catch (error) {
+          showMessage(error.message, true);
+          return;
+        }
+
+        if (!window.confirm(
+          "Generate a project-wide media token? Any existing active project media token will be replaced."
+        )) {
+          clearMediaAccessCredential();
+          return;
+        }
+
+        mediaAccessCreateButton.disabled = true;
+        mediaAccessPanel.replaceChildren();
+        mediaAccessStatus.textContent = "Generating project media token…";
+
+        try {
+          const result = await api(
+            `/projects/${encodeURIComponent(projectId)}/storage/media-access`,
+            {
+              method: "POST",
+              headers: {
+                "Authorization": `Bearer ${credential}`
+              }
+            }
+          );
+
+          if (
+            typeof result.token !== "string" ||
+            !result.token.startsWith("sma_")
+          ) {
+            throw new Error(
+              "The server response did not contain the expected one-time media token. Check the project before retrying."
+            );
+          }
+
+          const tokenInput = element("input", {
+            type: "text",
+            readOnly: "readonly",
+            autocomplete: "off",
+            spellcheck: "false",
+            "aria-label": "One-time project media retrieval token"
+          });
+          tokenInput.value = result.token;
+
+          const tokenCard = element("article", {
+            className: "portal-project"
+          });
+          tokenCard.append(
+            element("strong", {}, "New project media token"),
+            element(
+              "p",
+              {},
+              "This credential grants project-wide media retrieval access. Store it securely; it will not be shown again."
+            ),
+            element("span", {}, `Project: ${result.project_id ?? projectId}`),
+            element("span", {}, `Token ID: ${result.token_id || "Unavailable"}`),
+            tokenInput
+          );
+
+          const copyTokenButton = button(
+            "Copy media token",
+            async () => {
+              try {
+                await navigator.clipboard.writeText(tokenInput.value);
+                showMessage("Media token copied. Keep it private.");
+              } catch {
+                tokenInput.focus();
+                tokenInput.select();
+                showMessage("Select and copy the media token manually.");
+              }
+            }
+          );
+
+          const hideTokenButton = button(
+            "Hide token",
+            () => {
+              tokenInput.value = "";
+              mediaAccessPanel.replaceChildren();
+              mediaAccessStatus.textContent =
+                "Token hidden. It cannot be retrieved again.";
+            },
+            "portal-secondary-button"
+          );
+
+          tokenCard.append(copyTokenButton, hideTokenButton);
+          mediaAccessPanel.replaceChildren(tokenCard);
+          mediaAccessStatus.textContent =
+            "Media token created. Copy and store it securely now.";
+          showMessage("Project media token created.");
+        } catch (error) {
+          mediaAccessStatus.textContent = error.message;
+          handleWorkspaceError(error);
+        } finally {
+          clearMediaAccessCredential();
+          mediaAccessCreateButton.disabled = false;
+        }
+      });
+
+      mediaAccessRevokeButton.addEventListener("click", async () => {
+        const projectId = storageProjectSelect.value;
+        if (!projectId) {
+          showMessage("Select a project first.", true);
+          return;
+        }
+
+        let credential;
+        try {
+          credential = getMediaAccessCredential();
+        } catch (error) {
+          showMessage(error.message, true);
+          return;
+        }
+
+        if (!window.confirm(
+          "Revoke the active project-wide media token? Applications using it will no longer be able to retrieve media."
+        )) {
+          clearMediaAccessCredential();
+          return;
+        }
+
+        mediaAccessRevokeButton.disabled = true;
+        mediaAccessStatus.textContent = "Revoking project media token…";
+
+        try {
+          await api(
+            `/projects/${encodeURIComponent(projectId)}/storage/media-access`,
+            {
+              method: "DELETE",
+              headers: {
+                "Authorization": `Bearer ${credential}`
+              }
+            }
+          );
+
+          mediaAccessPanel.replaceChildren();
+          mediaAccessStatus.textContent =
+            "Project media token revocation request completed.";
+          showMessage("Project media token revoked.");
+        } catch (error) {
+          mediaAccessStatus.textContent = error.message;
+          handleWorkspaceError(error);
+        } finally {
+          clearMediaAccessCredential();
+          mediaAccessRevokeButton.disabled = false;
+        }
+      });
+
+      window.addEventListener("pagehide", clearMediaAccessCredential);
+
       const createForm = element("form", {
         className: "portal-form"
       });
@@ -1738,12 +1961,13 @@
             `/projects/${encodeURIComponent(projectId)}/storage/keys`
           );
 
-          const keys = Array.isArray(result.keys) ? result.keys : [];
+          const keys = (Array.isArray(result.keys) ? result.keys : [])
+            .filter((key) => !key.revoked_at);
           storageKeyList.replaceChildren();
 
           if (keys.length === 0) {
             storageKeyList.append(
-              element("p", {}, "No storage API keys for this project yet.")
+              element("p", {}, "No active storage API keys for this project.")
             );
             return;
           }
@@ -1796,6 +2020,10 @@
 
       storageProjectSelect.addEventListener("change", () => {
         storageCreatedPanel.replaceChildren();
+        mediaAccessPanel.replaceChildren();
+        clearMediaAccessCredential();
+        mediaAccessStatus.textContent =
+          "A Storage credential with read permission is required.";
         loadStorageKeys();
       });
 
@@ -1804,11 +2032,12 @@
 
         try {
           const result = await api("/keys");
-          const keys = Array.isArray(result.keys) ? result.keys : [];
+          const keys = (Array.isArray(result.keys) ? result.keys : [])
+            .filter((key) => !key.revoked_at);
           keyList.replaceChildren();
 
           if (keys.length === 0) {
-            keyList.append(element("p", {}, "No API keys yet."));
+            keyList.append(element("p", {}, "No active API keys."));
             return;
           }
 
@@ -2180,7 +2409,14 @@
           storageForm,
           storageCreatedPanel,
           refreshStorageKeys,
-          storageKeyList
+          storageKeyList,
+          mediaAccessHeading,
+          mediaAccessDescription,
+          mediaAccessCredentialField,
+          mediaAccessForm,
+          mediaAccessRevokeButton,
+          mediaAccessStatus,
+          mediaAccessPanel
         );
       } else if (page === "storage") {
         panel.append(

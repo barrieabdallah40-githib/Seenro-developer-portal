@@ -185,6 +185,42 @@ test("authorized storage upload uses temporary token without developer credentia
   assert.equal(await captured.init.body.text(), "temporary upload");
 });
 
+test("project media credentials can be created and revoked", async () => {
+  const captured = [];
+
+  const client = new SeenroClient({
+    token: "dev_test_token",
+    fetch: mockFetch((url, init) => {
+      captured.push({ url, init });
+      return new Response(JSON.stringify({
+        token_id: 12,
+        project_id: 42,
+        token: "sma_test_secret",
+        authorization_scheme: "Bearer",
+        retrieval_path_template: "/storage/media/42/{object_id}",
+        expires_at: null,
+        message: "Media credential created"
+      }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" }
+      });
+    })
+  });
+
+  const created = await client.createProjectMediaCredential(42);
+
+  assert.equal(created.token, "sma_test_secret");
+  assert.equal(captured[0].url.pathname,
+    "/api/v1/projects/42/storage/media-access");
+  assert.equal(captured[0].init.method, "POST");
+
+  await client.revokeProjectMediaCredential(42, {});
+
+  assert.equal(captured[1].url.pathname,
+    "/api/v1/projects/42/storage/media-access");
+  assert.equal(captured[1].init.method, "DELETE");
+});
+
 test("project media retrieval uses media credential without developer credential", async () => {
   let captured;
 

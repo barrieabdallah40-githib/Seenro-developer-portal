@@ -9,17 +9,17 @@
 <section class="docs-hero"><p class="eyebrow">SEENRO CORE · API REFERENCE</p><h1>Build on the <span>foundation.</span></h1>
 <p class="intro">SEENRO is an independent developer platform from Sierra Leone, built to give developers the foundations for authentication, project data, file and media storage, APIs, and connected application services.</p>
 <p class="docs-meta">API base URL <code>https://api.seenrotech.com/api/v1</code></p>
-<p class="docs-caution">SEENRO is an expanding BaaS platform. The deployed Core foundation provides developer accounts, projects, scoped API credentials, and project data operations. Customer Authentication and Storage routes have been inspected in the Core implementation; confirm they are present in the deployed release before relying on them. Businesses, AI, and Automation APIs remain planned services, not currently available production APIs. Individual integrations—especially email delivery and uploads—must still be tested in the developer's own environment before production use.</p></section>
-<nav class="docs-toc"><a href="baas.html">Complete BaaS guide</a><a href="#status">Status</a><a href="#quickstart">Quick start</a><a href="#auth">Authentication</a><a href="customer-auth.html">Customer auth guide</a><a href="#projects">Projects and data</a><a href="#storage">Storage API</a><a href="storage-integration.html">Storage integration guide</a><a href="#roadmap">Roadmap</a></nav>
+<p class="docs-caution">The deployed SEENRO Core release provides developer accounts, projects, scoped API credentials, project data operations, Customer Authentication, and Storage routes. The deployed service and binary have been verified; this does not mean every integration has passed end-to-end testing. Verify email delivery, uploads, media retrieval, and your complete application workflow in your own environment before production use. Businesses, AI, and Automation APIs remain planned services, not currently available production APIs.</p></section>
+<nav class="docs-toc"><a href="baas.html">Complete BaaS guide</a><a href="#status">Status</a><a href="#quickstart">Quick start</a><a href="#auth">Authentication</a><a href="customer-auth.html">Customer auth guide</a><a href="#projects">Projects and data</a><a href="#storage">Storage API</a><a href="storage-integration.html">Storage integration guide</a><a href="#media-access">Project media access</a><a href="#roadmap">Roadmap</a></nav>
 
 <section class="docs-section" id="status"><p class="eyebrow">01 · CURRENT STATUS</p><h2>What is available now</h2><div class="docs-grid">
 <article class="docs-card"><h3>Developer accounts</h3><p>Registration, login, logout, email-verification and password-recovery endpoints are integrated into the portal.</p><span class="status">Core integration</span></article>
 <article class="docs-card"><h3>Project management</h3><p>Create and list developer projects. Project deletion is disabled to protect project data.</p><span class="status">Available</span></article>
 <article class="docs-card"><h3>Project API keys</h3><p>Create, list, and revoke project-bound keys with supported project, data, and auth scopes.</p><span class="status">Available</span></article>
 <article class="docs-card"><h3>Project data records</h3><p>Scoped collection-record operations are available through the Developer API.</p><span class="status">Available</span></article>
-<article class="docs-card"><h3>Developer storage</h3><p>The inspected Core implementation includes Storage-key management, object upload/download/list/delete, and usage routes. Confirm the deployed release before relying on these operations.</p><span class="status">Routes inspected · deployment to verify</span></article>
+<article class="docs-card"><h3>Developer storage</h3><p>The deployed Core release includes Storage-key management, object operations, customer uploads, private customer media, sharing, and project-wide media retrieval.</p><span class="status">Deployed · integration testing required</span></article>
 <article class="docs-card"><h3>Email delivery</h3><p>Email delivery depends on provider configuration and successful end-to-end verification.</p><span class="status">Provider-dependent</span></article>
-</div><p class="docs-note">The deployed Core service, binary, and database initialization were verified. That does not prove live email delivery or file upload has passed an end-to-end test.</p></section>
+</div><p class="docs-note">Deployment verification confirms the Core service and binary are running. It does not replace end-to-end tests of email delivery, uploads, media retrieval, or application-specific authorization.</p></section>
 
 <section class="docs-section" id="quickstart"><p class="eyebrow">02 · GET STARTED</p><h2>Quick start</h2><ol class="docs-steps">
 <li><strong>Create an account.</strong> Register in the <a href="register.html">developer portal</a>; complete email verification if enabled.</li>
@@ -58,7 +58,7 @@
 <li><strong>Write (<code>can_write</code>):</strong> permits Storage-key write and administration operations, including customer linking, group management, group membership management, and public-page configuration.</li>
 <li><strong>Issue uploads (<code>can_issue_uploads</code>):</strong> permits the backend to issue temporary customer upload authorizations.</li>
 </ul>
-<p>For the customer upload and private-viewing integration, the backend needs <code>can_write</code> to link customers and <code>can_issue_uploads</code> to issue upload tokens. A key can have multiple capabilities. Use least privilege.</p>
+<p>Customer linking requires <code>can_write</code>; issuing customer upload tokens requires <code>can_issue_uploads</code>; project-wide media-token creation and revocation require a Storage key with <code>can_read</code>. A key can have multiple capabilities. Use least privilege.</p>
 
 <p class="docs-note">For a complete implementation with copyable requests, backend responsibilities, upload-token handling, and private media access, follow the <a href="storage-integration.html">Storage and Customer Media Integration Guide</a>.</p><h3>Customer upload and private viewing</h3>
 <p>Use the same stable external customer ID for linking and upload authorization. The identity link associates a Storage customer with a SEENRO application user in the same project. Uploading alone does not create this application-user association.</p>
@@ -93,8 +93,26 @@
 <div><code>GET /projects/{project_id}/storage/objects/{object_id}</code><span>Retrieve a Storage object through the developer Storage API.</span></div>
 <div><code>DELETE /projects/{project_id}/storage/objects/{object_id}</code><span>Delete a Storage object through the developer Storage API.</span></div>
 <div><code>GET /projects/{project_id}/storage/usage</code><span>Read project Storage usage.</span></div>
+<div><code>POST /projects/{project_id}/storage/media-access</code><span>Create or rotate the project-wide media retrieval token. Storage key with <code>can_read</code>; token returned once.</span></div>
+<div><code>DELETE /projects/{project_id}/storage/media-access</code><span>Revoke the active project-wide media retrieval token. Storage key with <code>can_read</code>.</span></div>
+<div><code>GET /storage/media/{project_id}/{object_id}</code><span>Retrieve project media using the project-wide <code>sma_</code> Bearer token; no developer session required.</span></div>
 
 </div>
+
+<h3 id="media-access">Project-wide media retrieval</h3>
+<p>This is a separate retrieval method from private customer media. A project-wide media token can retrieve media objects across the selected project. It does not perform the individual customer ownership check used by the private customer-media route. Treat it as a powerful, project-wide read capability.</p>
+<p>Create or revoke the token from a trusted backend using a Storage API key with <code>can_read</code>. The token is returned only when created or rotated. Store it securely; Core does not provide a token-list or token-recovery endpoint. Creating a replacement revokes the previous active project token. The response currently has <code>expires_at: null</code>, so do not assume automatic expiry.</p>
+<pre><code>POST https://api.seenrotech.com/api/v1/projects/NUMERICAL_PROJECT_ID/storage/media-access
+Authorization: Bearer YOUR_READ_ENABLED_STORAGE_KEY</code></pre>
+<p>A successful creation returns a one-time <code>sma_</code> token. Save it immediately in a trusted secret manager. Do not send the Storage key or the project-wide media token to an untrusted customer application.</p>
+<pre><code>GET https://api.seenrotech.com/api/v1/storage/media/NUMERICAL_PROJECT_ID/OBJECT_ID
+Authorization: Bearer YOUR_PROJECT_MEDIA_TOKEN</code></pre>
+<p>The retrieval route uses the <code>sma_</code> Bearer token and does not require a developer session. It grants project-wide retrieval, not just access to one customer-owned object.</p>
+<p>To revoke the active token, call:</p>
+<pre><code>DELETE https://api.seenrotech.com/api/v1/projects/NUMERICAL_PROJECT_ID/storage/media-access
+Authorization: Bearer YOUR_READ_ENABLED_STORAGE_KEY</code></pre>
+<p>Regeneration replaces the existing active token. Revocation or rotation will break applications still using the previous token. Plan the change and update trusted services securely.</p>
+<p class="docs-warning">Never embed an <code>sma_</code> token in public frontend code, mobile bundles, image URLs, query parameters, or public repositories. A browser image element cannot attach a custom Bearer header; use a trusted backend proxy or a carefully authorized server-side fetch instead. Do not expose this project-wide credential merely to make an image display in a browser.</p>
 
 <h3>Customer sharing and access boundaries</h3>
 <ul>
@@ -116,7 +134,7 @@
 
 
 <section class="docs-section" id="roadmap"><p class="eyebrow">06 · PRODUCT DIRECTION</p><h2>What we are building toward</h2><div class="roadmap-list">
-<article><span class="roadmap-state">Foundation in early access</span><h3>Developer API</h3><p>Developer identity, project management, scoped credentials, project data, and initial storage API.</p></article>
+<article><span class="roadmap-state">Available foundation</span><h3>Developer API</h3><p>Developer identity, project management, scoped credentials, project data, and initial storage API.</p></article>
 <article><span class="roadmap-state">Planned</span><h3>Businesses API</h3><p>Business APIs and integrations with separate access controls, data ownership, and usage limits.</p></article>
 <article><span class="roadmap-state">Planned</span><h3>AI API</h3><p>AI capabilities and integrations for applications and business workflows.</p></article>
 <article><span class="roadmap-state">Planned</span><h3>Automation API</h3><p>Connected workflows and automation with isolated permissions and execution limits.</p></article>
